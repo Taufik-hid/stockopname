@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ThiNet Stock Opname - Pro Edition</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <style>
+        body { background-color: #f4f6f9; font-family: 'Poppins', sans-serif; color: #333; }
+        .container { max-width: 500px; padding-top: 20px; }
+        .header-title { font-weight: 700; color: #1a73e8; margin-bottom: 5px; }
+        .card { border: none; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.06); overflow: hidden; margin-bottom: 25px; background-color: #fff; }
+        
+        /* Highlight Scanner Area */
+        #scanner-wrapper { position: relative; width: 100%; padding-top: 75%; background-color: #000; border-radius: 20px; overflow: hidden; border: 4px solid #1a73e8; }
+        #reader { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+        .scanner-placeholder { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff; background-color: rgba(0,0,0,0.8); z-index: 10; cursor: pointer; }
+
+        .form-label { font-weight: 600; color: #555; }
+        .form-control, .form-select { border-radius: 12px; padding: 12px; border: 1px solid #ddd; }
+        .form-control-readonly { background-color: #f8f9fa !important; color: #6c757d; }
+        .btn-primary { border-radius: 15px; padding: 15px; font-weight: 600; background-color: #1a73e8; border: none; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="text-center mb-4">
+        <h2 class="header-title">ThiNet Inventory</h2>
+        <p class="text-secondary fs-6">Stock Opname System</p>
+    </div>
+
+    <div id="scanner-wrapper" class="card">
+        <div id="reader"></div>
+        <div id="scanner-placeholder" class="scanner-placeholder" onclick="startScan()">
+            <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" fill="currentColor" class="bi bi-camera-fill mb-3" viewBox="0 0 16 16">
+              <path d="M10.5 8.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z"/>
+              <path d="M2 4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-1.172a2 2 0 0 1-1.414-.586l-.828-.828A2 2 0 0 0 9.172 2H6.828a2 2 0 0 0-1.414.586l-.828.828A2 2 0 0 1 3.172 4H2zm.5 2a.5.5 0 1 1 0-1 .5.5 0 0 1 0 1zm9 2.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0z"/>
+            </svg>
+            <p class="fw-bold">Ketuk untuk Aktifkan Kamera</p>
+        </div>
+    </div>
+
+    <div class="card p-4">
+        <div class="mb-3">
+            <label class="form-label">Nama Petugas</label>
+            <input type="text" id="petugas" class="form-control" placeholder="Nama Anda">
+        </div>
+        
+        <hr class="my-4">
+        
+        <div class="mb-3">
+            <label class="form-label">Kode Barang</label>
+            <div class="input-group">
+                <input type="text" id="kodeBarang" class="form-control" placeholder="Scan atau isi manual" onchange="cariBarang()">
+                <button class="btn btn-outline-primary" type="button" onclick="cariBarang()">Cari</button>
+            </div>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Nama Barang</label>
+            <input type="text" id="namaBarang" class="form-control form-control-readonly" readonly placeholder="Akan muncul otomatis...">
+        </div>
+
+        <div class="row">
+            <div class="col-6 mb-3">
+                <label class="form-label">Jumlah</label>
+                <input type="number" id="qty" class="form-control" value="1">
+            </div>
+            <div class="col-6 mb-3">
+                <label class="form-label">Satuan</label>
+                <select id="satuan" class="form-select">
+                    <option value="pcs">Pcs</option>
+                    <option value="pack">Pack</option>
+                    <option value="karton">Karton</option>
+                </select>
+            </div>
+        </div>
+
+        <button id="btn-simpan" onclick="submitData()" class="btn btn-primary w-100 mt-3 text-uppercase fs-6">Simpan Data Opname</button>
+    </div>
+
+    <div class="text-center mt-4 text-muted small pb-5">Powered by ThiNet Inventory</div>
+</div>
+
+<audio id="beepSound" src="https://www.soundjay.com/buttons/sounds/beep-07.mp3" preload="auto"></audio>
+
+<script>
+    // MASUKKAN URL DEPLOYMENT GOOGLE SCRIPT KAMU DISINI
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwwP2dtMko_1aiTSP3NKZVntL_f3LNJKIewRFZufLtLoqR-7RMZDCp0gTSwpHhOeZ1Uaw/exec"; 
+
+    let html5QrCode;
+
+    function startScan() {
+        document.getElementById('scanner-placeholder').style.display = 'none';
+        html5QrCode = new Html5Qrcode("reader");
+        const config = { fps: 15, qrbox: { width: 250, height: 250 } };
+
+        html5QrCode.start({ facingMode: "environment" }, config, (decodedText) => {
+            document.getElementById('beepSound').play(); // Bunyi TIT
+            document.getElementById('kodeBarang').value = decodedText;
+            if (navigator.vibrate) navigator.vibrate(100);
+            cariBarang();
+        }).catch(err => {
+            console.error(err);
+            document.getElementById('scanner-placeholder').style.display = 'flex';
+        });
+    }
+
+    async function cariBarang() {
+        const kode = document.getElementById('kodeBarang').value;
+        const inputNama = document.getElementById('namaBarang');
+        if (!kode) return;
+
+        inputNama.placeholder = "Mencari...";
+        try {
+            const response = await fetch(SCRIPT_URL, {
+                method: "POST",
+                body: JSON.stringify({ action: "cari", kode: kode })
+            });
+            const res = await response.json();
+            inputNama.value = res.nama || "";
+            if (!res.nama) alert("Barang tidak terdaftar!");
+        } catch (e) { console.error(e); }
+        inputNama.placeholder = "Akan muncul otomatis...";
+    }
+
+    async function submitData() {
+        const btn = document.getElementById('btn-simpan');
+        const payload = {
+            action: "simpan",
+            petugas: document.getElementById('petugas').value,
+            kode: document.getElementById('kodeBarang').value,
+            nama: document.getElementById('namaBarang').value,
+            qty: document.getElementById('qty').value,
+            satuan: document.getElementById('satuan').value
+        };
+
+        if (!payload.petugas || !payload.kode || !payload.nama) return alert("Data belum lengkap!");
+
+        btn.disabled = true;
+        btn.innerText = "MENYIMPAN...";
+
+        try {
+            const response = await fetch(SCRIPT_URL, { method: "POST", body: JSON.stringify(payload) });
+            const result = await response.text();
+            alert(result);
+            document.getElementById('kodeBarang').value = "";
+            document.getElementById('namaBarang').value = "";
+            document.getElementById('qty').value = "1";
+        } catch (e) { alert("Error: " + e); }
+        btn.disabled = false;
+        btn.innerText = "SIMPAN DATA OPNAME";
+    }
+</script>
+</body>
+</html>
